@@ -1,0 +1,179 @@
+/**
+ * ==========================================================
+ * 所属区块：功能 1-3（主菜单 / 添加账单 / 查看全部）｜负责人：徐同学
+ * 文件作用：程序入口与控制台菜单交互层，只做「显示菜单 + 分发调度」，不写业务细节。
+ * 涉及功能：1 主菜单循环、2 添加账单录入、3 查看全部（case 3 调用）；
+ *          另含功能 4、5 的交互入口（负责人：金同学）与功能 8 的启动/退出自动存取调用（负责人：师同学）。
+ * ==========================================================
+ */
+package account;
+
+import java.time.LocalDate;
+
+/**
+ * 程序入口：菜单交互（设计合理的功能导航菜单 + 每个功能一个方法）
+ *
+ * 交互设计：
+ * 1. do-while 循环保证菜单反复出现，直到用户选择退出；
+ * 2. switch-case 分发到对应功能方法；
+ * 3. 退出前自动保存，防止忘记保存丢数据。
+ */
+public class Main {
+
+    /**
+     * 【功能 1｜主菜单：显示功能导航并循环选择操作】负责人：徐同学
+     * 功能：加载历史账单后反复显示菜单，把用户选择分发给各功能方法，退出前自动保存。
+     * 关键逻辑：while(running) 保证菜单循环出现；switch-case 按 choice 分发；
+     *          case 0 置 running=false 跳出循环，循环外再调用一次 saveBills() 兜底持久化。
+     * 主要变量/参数：args 命令行参数（本程序未使用）；manager 账本业务对象，是全部功能的数据入口；
+     *              running 循环开关；choice 菜单序号，由 InputUtil.readInt 限定在 0~8。
+     */
+    public static void main(String[] args) {
+        BillManager manager = new BillManager();
+        manager.init();     // 启动时加载历史账单
+
+        System.out.println("==============================================");
+        System.out.println("     欢迎使用「大学生个人收支记账系统」");
+        System.out.println("  记录每一笔生活费，做明明白白的大学生！");
+        System.out.println("==============================================");
+
+        boolean running = true;
+        while (running) {
+            showMenu();     // 显示菜单（独立方法）
+            int choice = InputUtil.readInt("请输入功能序号：", 0, 8);
+
+            switch (choice) {
+                // 【功能 2】添加支出记录：负责人 徐同学
+                case 1:
+                    addExpense(manager);     // 添加支出
+                    break;
+                // 【功能 2】添加收入记录：负责人 徐同学
+                case 2:
+                    addIncome(manager);      // 添加收入
+                    break;
+                // 【功能 3】查看全部账单：负责人 徐同学（列表打印实现在 BillManager 中）
+                case 3:
+                    manager.showAllBills();  // 查看全部账单
+                    break;
+                // 【功能 4】按类别查询：负责人 金同学
+                case 4:
+                    queryByCategory(manager);// 按类别查询
+                    break;
+                // 【功能 5】删除账单：负责人 金同学
+                case 5:
+                    deleteBill(manager);     // 删除账单
+                    break;
+                // 【功能 7】分类统计报表：负责人 师同学
+                case 6:
+                    // 多态：同一个方法调用，传入不同实现类得到不同报表
+                    manager.showStatistics(new CategoryStatistics());
+                    break;
+                // 【功能 7】月度收支统计：负责人 师同学
+                case 7:
+                    manager.showStatistics(new MonthlyStatistics());
+                    break;
+                // 【功能 8】手动保存到文件：负责人 师同学
+                case 8:
+                    manager.saveBills();     // 保存到文件
+                    break;
+                // 【功能 1】退出循环：负责人 徐同学
+                case 0:
+                    running = false;         // 退出循环
+                    break;
+                default:
+                    // readInt 已限制范围，此处仅为兜底
+                    System.out.println("[提示] 无效选项！");
+            }
+        }
+
+        // 【功能 8】退出前自动保存一次，防止数据丢失：负责人 师同学
+        manager.saveBills();
+        System.out.println("账单已保存到 " + BillFileDao.FILE_PATH + "，再见！");
+    }
+
+    /**
+     * 【功能 1｜主菜单：显示功能导航】负责人：徐同学
+     * 功能：打印带分隔线的功能菜单，列出全部可选功能序号与名称。
+     * 关键逻辑：纯输出方法，无分支、无返回值；由 main 的 while 循环每轮调用一次。
+     * 主要变量/参数：无参数；无局部变量，全部为 println 输出的菜单文案常量。
+     */
+    /** 显示主菜单 */
+    private static void showMenu() {
+        System.out.println("\n------------------ 功能菜单 ------------------");
+        System.out.println("  1. 添加支出记录        2. 添加收入记录");
+        System.out.println("  3. 查看全部账单        4. 按类别查询");
+        System.out.println("  5. 删除账单            6. 分类统计报表");
+        System.out.println("  7. 月度收支统计        8. 保存到文件");
+        System.out.println("  0. 退出系统");
+        System.out.println("----------------------------------------------");
+    }
+
+    /**
+     * 【功能 2｜添加账单：支出记录录入】负责人：徐同学
+     * 功能：采集「类别、金额、日期、备注」四项信息，构造支出账单并加入账本。
+     * 关键逻辑：先由 chooseCategory(true) 选支出类别，再依次读金额/日期/备注；
+     *          用父类引用 Bill 指向子类对象 ExpenseBill（多态），最后交给 manager.addBill 统一入账。
+     * 主要变量/参数：manager 账本业务对象；category 支出类别（餐饮/购物/学习等）；
+     *              amount 金额（>0，由 InputUtil 校验）；date 日期（回车默认今天）；
+     *              remark 备注（可为空）；bill 新建的支出账单对象。
+     */
+    /** 功能 1：录入一笔支出 */
+    private static void addExpense(BillManager manager) {
+        String category = manager.chooseCategory(true);          // 选类别
+        double amount = InputUtil.readAmount("请输入支出金额（￥）：");
+        LocalDate date = InputUtil.readDate("请输入日期");
+        String remark = InputUtil.readLine("请输入备注（直接回车可跳过）：");
+
+        // 多态：父类引用指向子类对象
+        Bill bill = new ExpenseBill(category, amount, date, remark);
+        manager.addBill(bill);
+    }
+
+    /**
+     * 【功能 2｜添加账单：收入记录录入】负责人：徐同学
+     * 功能：采集「类别、金额、日期、备注」四项信息，构造收入账单并加入账本。
+     * 关键逻辑：与 addExpense 完全对称，仅 chooseCategory(false) 取收入类别、构造 IncomeBill；
+     *          二者共用同一个 addBill 入口，体现收入/支出统一建模。
+     * 主要变量/参数：manager 账本业务对象；category 收入类别（生活费/兼职/奖学金等）；
+     *              amount 金额；date 日期；remark 备注；bill 新建的收入账单对象。
+     */
+    /** 功能 2：录入一笔收入 */
+    private static void addIncome(BillManager manager) {
+        String category = manager.chooseCategory(false);
+        double amount = InputUtil.readAmount("请输入收入金额（￥）：");
+        LocalDate date = InputUtil.readDate("请输入日期");
+        String remark = InputUtil.readLine("请输入备注（直接回车可跳过）：");
+
+        Bill bill = new IncomeBill(category, amount, date, remark);
+        manager.addBill(bill);
+    }
+
+    /**
+     * 【功能 4｜按类别筛选账单：交互入口】负责人：金同学
+     * 功能：读取用户要查询的类别名，交给业务层筛选并打印结果。
+     * 关键逻辑：readNonEmptyString 保证类别非空（空串循环重输）；本方法只做输入，筛选/小计由 findByCategory 完成。
+     * 主要变量/参数：manager 账本业务对象；category 待查询的类别字符串。
+     */
+    /** 功能 4：按类别查询 */
+    private static void queryByCategory(BillManager manager) {
+        String category = InputUtil.readNonEmptyString("请输入要查询的类别（如 餐饮、生活费）：");
+        manager.findByCategory(category);
+    }
+
+    /**
+     * 【功能 5｜删除指定账单：交互入口】负责人：金同学
+     * 功能：先展示全部账单方便用户查编号，再读编号并调用删除逻辑。
+     * 关键逻辑：先 showAllBills 展示；getBillCount()==0 时直接返回，避免空账本下无效输入；
+     *          readInt 保证编号是 >=1 的整数，具体删除交由 deleteBillById 完成。
+     * 主要变量/参数：manager 账本业务对象；id 用户输入的待删除账单编号。
+     */
+    /** 功能 5：删除账单 */
+    private static void deleteBill(BillManager manager) {
+        manager.showAllBills();     // 先展示全部账单方便用户找编号
+        if (manager.getBillCount() == 0) {
+            return;
+        }
+        int id = InputUtil.readInt("请输入要删除的账单编号：", 1, Integer.MAX_VALUE);
+        manager.deleteBillById(id);
+    }
+}
