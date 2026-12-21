@@ -2,9 +2,19 @@
  * ==========================================================
  * 所属区块：功能 4-6（按类别筛选 / 删除 / 修改）｜负责人：金同学
  * 文件作用：账本业务逻辑核心，用 ArrayList<Bill> 作为内存「数据库」，每个菜单功能对应一个方法。
- * 涉及功能：4 findByCategory、5 deleteBillById、6 修改（当前版本尚未接入，仅父类 setter 预留）；
+ * 涉及功能：4 findByCategory、5 deleteBillById、6 修改（已实现：findBillById / updateBillById）；
  *          另含功能 2 chooseCategory/addBill（徐同学）、功能 3 showAllBills/printTableHeader（徐同学）、
  *          功能 7 showStatistics 与功能 8 init/saveBills（师同学）的委托实现。
+ * ==========================================================
+ * ★★★ 本次修改范围标注（只在「金同学」负责区块内改动）★★★
+ *  【改动 A】文件头：把「功能 6 尚未接入」更新为已实现（本处）
+ *  【改动 B】新增 getAllCategories()                 —— 功能 4 类别清单数据源
+ *  【改动 C】增强 findByCategory()                   —— 功能 4 收入/支出分列小计
+ *  【改动 D】新增 findBillById()                     —— 功能 5/6 按编号定位
+ *  【改动 E】新增 updateBillById()                   —— 功能 6 修改账单（核心新增）
+ *  未改动：徐同学的 EXPENSE_CATEGORIES / INCOME_CATEGORIES 常量、addBill、
+ *          showAllBills、chooseCategory、printTableHeader；师同学的 init、
+ *          showStatistics、saveBills；以及公共 import 区（故日期参数统一写完全限定名）。
  * ==========================================================
  */
 package account;
@@ -104,13 +114,40 @@ public class BillManager {
     }
 
     /**
+     * ★【本次新增 B｜功能 4｜类别清单数据源】负责人：金同学
+     * 功能：把支出/收入两套常用类别合并成一张不重复的清单，供功能 4 的序号选择菜单使用。
+     * 关键逻辑：只「读」徐同学定义的两个 private static final 数组（同类内可见，不修改其定义）；
+     *          用 ArrayList.contains 去重并按「先支出、后收入」的固定顺序保留（如 餐饮/购物/学习/
+     *          交通/娱乐/其他/生活费/兼职/奖学金/红包），最后 toArray 成 String[] 返回；
+     *          返回数组而非 List，是为了让 Main 侧无需新增 import，严格不碰公共 import 区。
+     * 主要变量/参数：all 去重后的类别清单；返回 String[] 全部可选类别名。
+     */
+    /** 功能 4：返回可选的类别清单（支出类别 + 收入类别，去重） */
+    public String[] getAllCategories() {
+        List<String> all = new ArrayList<>();
+        for (String c : EXPENSE_CATEGORIES) {
+            if (!all.contains(c)) {
+                all.add(c);
+            }
+        }
+        for (String c : INCOME_CATEGORIES) {
+            if (!all.contains(c)) {
+                all.add(c);
+            }
+        }
+        return all.toArray(new String[0]);
+    }
+
+    /**
      * 【功能 4｜按类别筛选账单】负责人：金同学
+     * ★【本次修改 C】在原有「列出明细 + 总计小计」基础上，增加收入/支出分列小计。
      * 功能：找出类别等于指定名称的全部账单，列出明细并计算小计。
      * 关键逻辑：增强 for 遍历 bills，用 getCategory().equals(category) 精确匹配（中文不做大小写处理）；
-     *          命中项存入 result 临时列表；再遍历 result 打印明细并累加 sum；
+     *          命中项存入 result 临时列表；再遍历 result 打印明细，同时用 getType() 多态判别收支
+     *          分别累加 incomeSum / expenseSum，最后输出「收入小计 / 支出小计 / 合计」三行；
      *          result 为空时提示「没有找到该类别的记录」并提前返回。
      * 主要变量/参数：category 待筛选类别名（如 餐饮、购物、学习、娱乐、兼职）；
-     *              result 筛选结果列表；sum 该类别金额小计；bill 遍历变量。
+     *              result 筛选结果列表；sum 合计；incomeSum 收入小计；expenseSum 支出小计；bill 遍历变量。
      */
     /** 功能 4：按类别查询账单并小计 */
     public void findByCategory(String category) {
@@ -130,11 +167,23 @@ public class BillManager {
 
         printTableHeader();
         double sum = 0;
+        // ★【本次修改 C】新增：收入 / 支出分别累计
+        double incomeSum = 0;
+        double expenseSum = 0;
         for (Bill bill : result) {
             System.out.println(bill.getDetailLine());
             sum += bill.getAmount();
+            // getType() 多态调用：收入账单返回"收入"，支出账单返回"支出"
+            if ("收入".equals(bill.getType())) {
+                incomeSum += bill.getAmount();
+            } else {
+                expenseSum += bill.getAmount();
+            }
         }
         System.out.println("------------------------------------------------------");
+        // ★【本次修改 C】新增三行小计输出（合计￥%.2f 为原有输出，保留）
+        System.out.printf("收入小计：￥%.2f%n", incomeSum);
+        System.out.printf("支出小计：￥%.2f%n", expenseSum);
         System.out.printf("小计：￥%.2f%n", sum);
         System.out.println("=======================================================");
     }
@@ -163,6 +212,61 @@ public class BillManager {
         }
         System.out.println("[失败] 未找到编号为 " + id + " 的账单，请核对后重试。");
         return false;
+    }
+
+    /**
+     * ★【本次新增 D｜功能 5/6｜按编号定位账单】负责人：金同学
+     * 功能：按编号在账本中查找账单对象并返回，供「修改」时读取原值、也供删除逻辑复用思路。
+     * 关键逻辑：增强 for 遍历 bills，getId()==id 立即返回该 Bill 引用（父类引用指向子类对象，多态）；
+     *          找到的是「对象引用」而非副本，因此调用方拿到后可直接用 setter 修改内存中的真实账单；
+     *          遍历结束未命中返回 null，由调用方给出友好提示（保持与 deleteBillById 一致的风格）。
+     * 主要变量/参数：id 待查找的账单编号；返回命中的 Bill 对象，未找到返回 null；bill 遍历变量。
+     */
+    /** 功能 6：按编号找到账单对象（找不到返回 null） */
+    public Bill findBillById(int id) {
+        for (Bill bill : bills) {
+            if (bill.getId() == id) {
+                return bill;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * ★【本次新增 E｜功能 6｜修改已有账单信息】负责人：金同学（本次核心新增功能）
+     * 功能：按编号定位账单，一次性更新「类别、金额、日期、备注」四项并打印修改后的明细。
+     * 关键逻辑：
+     *  1. 先 findBillById(id) 按编号定位，未找到打印失败提示并返回 false；
+     *  2. 金额单独用父类预留的 setAmount() 赋值 —— 它带业务校验且声明抛出受检异常
+     *     InvalidAmountException，这里用 try-catch 捕获并转成友好提示（复用而不是绕过校验）；
+     *  3. 类别/日期/备注分别用 setCategory / setDate / setRemark 覆盖（均为主负责的预留 setter，无需改 Bill 类）；
+     *  4. 「回车保持原值」由 Main 交互层负责：传进来的已经是最终值，本方法只做落库；
+     *  5. 修改的是 ArrayList 中已存在的对象引用，不涉及增删元素，因此不会触发并发修改异常，
+     *     也不需要改动师同学的持久化代码（退出/功能 8 时 toFileLine() 会自动写出新值）。
+     * 主要变量/参数：id 待修改账单编号；category 新类别；newAmount 新金额（必须 >0）；
+     *              newDate 新日期；remark 新备注；bill 命中的账单对象；返回 true=修改成功、false=失败。
+     */
+    /** 功能 6：修改指定编号账单的全部可编辑字段 */
+    public boolean updateBillById(int id, String category, double newAmount,
+                                  java.time.LocalDate newDate, String remark) {
+        Bill bill = findBillById(id);
+        if (bill == null) {
+            System.out.println("[失败] 未找到编号为 " + id + " 的账单，请核对后重试。");
+            return false;
+        }
+        try {
+            bill.setAmount(newAmount);   // 复用预留 setter：金额 <= 0 会抛 InvalidAmountException
+        } catch (InvalidAmountException e) {
+            System.out.println("[失败] " + e.getMessage());
+            return false;
+        }
+        bill.setCategory(category);
+        bill.setDate(newDate);
+        bill.setRemark(remark);
+
+        System.out.println("[成功] 已修改编号为 " + id + " 的账单，最新信息：");
+        System.out.println(bill.getDetailLine());   // 多态：自动带出正确的收入/支出类型
+        return true;
     }
 
     /**
