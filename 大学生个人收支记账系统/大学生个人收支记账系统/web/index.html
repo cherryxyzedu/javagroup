@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大学生个人收支记账系统 · 网页版</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --line:#e5e9f2; --text:#1f2937; --muted:#6b7280;
+    --primary:#3b6cf6; --primary-dark:#2b55d9; --income:#d64545; --expense:#1a9b6c;
+    --shadow:0 2px 12px rgba(31,41,55,.07);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:"Microsoft YaHei","PingFang SC","Helvetica Neue",Arial,sans-serif;font-size:14px;line-height:1.6}
+  .wrap{max-width:1080px;margin:0 auto;padding:24px 20px 60px}
+  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+  h1{font-size:22px;margin:0}
+  .sub{color:var(--muted);font-size:13px}
+  .badge{background:#e8efff;color:var(--primary-dark);border-radius:20px;padding:2px 10px;font-size:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+        box-shadow:var(--shadow);padding:18px 20px;margin-bottom:18px}
+  .card h2{font-size:16px;margin:0 0 14px;padding-left:10px;border-left:3px solid var(--primary)}
+  .row{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
+  .field{display:flex;flex-direction:column;gap:5px;min-width:130px;flex:1}
+  label{font-size:12px;color:var(--muted)}
+  input,select,button{font-family:inherit;font-size:14px}
+  input,select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text);outline:none}
+  input:focus,select:focus{border-color:var(--primary)}
+  button{cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--text);
+         padding:8px 14px;border-radius:8px;transition:.15s}
+  button:hover{border-color:var(--primary);color:var(--primary)}
+  .btn-primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn-primary:hover{background:var(--primary-dark);color:#fff}
+  .btn-ghost{background:transparent}
+  .btn-sm{padding:4px 10px;font-size:12px}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  .bar .spacer{flex:1}
+  .msg{padding:9px 12px;border-radius:8px;margin-bottom:12px;font-size:13px;display:none}
+  .msg.ok{background:#e9f8f0;color:#137a52;display:block}
+  .msg.err{background:#fdeaea;color:#b52b2b;display:block}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{background:#f8faff;color:var(--muted);font-weight:600}
+  tbody tr:hover{background:#fafcff}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .income{color:var(--income);font-weight:600}
+  .expense{color:var(--expense);font-weight:600}
+  .empty{text-align:center;color:var(--muted);padding:26px 0}
+  .pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px}
+  .pill.income{background:#fdeaea}.pill.expense{background:#e6f7f0}
+  .tabs{display:flex;gap:8px;margin-bottom:12px}
+  .tabs button.active{background:var(--primary);border-color:var(--primary);color:#fff}
+  .foot{color:var(--muted);font-size:12px;text-align:center;margin-top:22px}
+  .hint{font-size:12px;color:var(--muted);margin-top:8px}
+  code{background:#f1f3f9;padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>大学生个人收支记账系统</h1>
+    <span class="badge">网页版</span>
+    <span class="sub">Java 内置 HttpServer · 数据与命令行版共用 data/bills.txt</span>
+  </header>
+
+  <div id="msg" class="msg"></div>
+
+  <section class="card">
+    <h2 id="formTitle">添加账单</h2>
+    <form id="billForm" autocomplete="off">
+      <div class="row">
+        <div class="field">
+          <label for="type">类型</label>
+          <select id="type"><option value="支出">支出</option><option value="收入">收入</option></select>
+        </div>
+        <div class="field">
+          <label for="category">类别</label>
+          <select id="category"></select>
+        </div>
+        <div class="field">
+          <label for="amount">金额（￥，大于 0）</label>
+          <input id="amount" type="text" inputmode="decimal" placeholder="例如 25.50" required>
+        </div>
+        <div class="field">
+          <label for="date">日期</label>
+          <input id="date" type="date" required>
+        </div>
+        <div class="field" style="flex:2">
+          <label for="remark">备注</label>
+          <input id="remark" type="text" placeholder="选填">
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button type="submit" class="btn-primary" id="submitBtn">添加记录</button>
+        <button type="button" class="btn-ghost" id="cancelBtn" style="display:none">取消修改</button>
+        <span class="hint" id="editHint"></span>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>全部账单</h2>
+    <div class="bar">
+      <label for="sort" style="font-size:12px">排序方式</label>
+      <select id="sort" style="min-width:190px"></select>
+      <span class="spacer"></span>
+      <button id="refreshBtn">刷新列表</button>
+    </div>
+    <div id="billTable"></div>
+    <div class="hint">提示：表格「序号」是当前排序下的显示序号，修改 / 删除都按该序号定位；切换排序后序号会变化。</div>
+  </section>
+
+  <section class="card">
+    <h2>统计报表</h2>
+    <div class="tabs">
+      <button class="active" data-mode="category">分类支出统计</button>
+      <button data-mode="month">月度收支统计</button>
+    </div>
+    <div id="statsBox"></div>
+  </section>
+
+  <div class="foot">
+    访问地址 <code>http://localhost:8080</code> ｜ 若改用 <code>-Dport=9090</code> 启动，请同步修改本文件顶部的 <code>SERVER_ORIGIN</code>
+  </div>
+</div>
+
+<script>
+/* 服务端地址：正常从 http://localhost:8080 打开时为同源（空串，相对路径）。
+   若用 file:// 双击或 IJ 内置预览(63342)打开，则指向后端，配合服务端 CORS 头跨域访问。
+   如需自定义端口，把下面的 8080 改成实际端口即可。 */
+const SERVER_ORIGIN = (location.protocol === 'file:' || location.port === '63342')
+  ? 'http://localhost:8080' : '';
+
+const $ = id => document.getElementById(id);
+let meta = null, currentSort = 'DATE_DESC', editingNo = null, statsMode = 'category';
+
+function showMsg(text, ok) {
+  const m = $('msg');
+  m.textContent = text;
+  m.className = 'msg ' + (ok ? 'ok' : 'err');
+  clearTimeout(showMsg.timer);
+  showMsg.timer = setTimeout(() => { m.className = 'msg'; }, 4000);
+}
+
+async function api(path, options) {
+  let res;
+  try {
+    res = await fetch(SERVER_ORIGIN + path, options);
+  } catch (e) {
+    throw new Error('无法连接服务端，请先运行 account.WebServer 并确认端口为 8080');
+  }
+  let data;
+  try { data = await res.json(); } catch (e) { throw new Error('服务端返回了非 JSON 内容（HTTP ' + res.status + '）'); }
+  if (!data.ok) throw new Error(data.message || '请求失败');
+  return data;
+}
+
+function post(path, obj) {
+  return api(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(obj).toString()
+  });
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function money(v) { return Number(v).toFixed(2); }
+function today() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function fillCategorySelect(type, selected) {
+  const list = type === '收入' ? meta.incomeCategories : meta.expenseCategories;
+  $('category').innerHTML = list.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+  if (selected && list.indexOf(selected) >= 0) $('category').value = selected;
+}
+
+async function init() {
+  $('date').value = today();
+  try {
+    meta = await api('/api/meta');
+  } catch (e) {
+    showMsg(e.message, false);
+    $('billTable').innerHTML = '<div class="empty">后端未就绪：' + esc(e.message) + '</div>';
+    $('statsBox').innerHTML = '<div class="empty">后端未就绪</div>';
+    return;
+  }
+  $('sort').innerHTML = meta.sortOptions.map(o =>
+    '<option value="' + esc(o.key) + '">' + esc(o.label) + '</option>').join('');
+  currentSort = meta.sortOptions.length ? meta.sortOptions[0].key : 'DATE_DESC';
+  $('sort').value = currentSort;
+  fillCategorySelect('支出');
+  await loadBills();
+  await loadStats();
+  showMsg('已连接服务端，网页版就绪', true);
+}
+
+async function loadBills() {
+  try {
+    const data = await api('/api/bills?sort=' + encodeURIComponent(currentSort));
+    renderBills(data.bills);
+  } catch (e) { showMsg(e.message, false); }
+}
+
+function renderBills(bills) {
+  if (!bills.length) {
+    $('billTable').innerHTML = '<div class="empty">还没有任何账单，先在上方添加一条吧！</div>';
+    return;
+  }
+  const rows = bills.map(b => {
+    const cls = b.type === '收入' ? 'income' : 'expense';
+    const sign = b.type === '收入' ? '+' : '-';
+    return '<tr>' +
+      '<td>' + b.no + '</td>' +
+      '<td><span class="pill ' + cls + '">' + esc(b.type) + '</span></td>' +
+      '<td>' + esc(b.category) + '</td>' +
+      '<td class="num ' + cls + '">' + sign + money(b.amount) + '</td>' +
+      '<td>' + esc(b.date) + '</td>' +
+      '<td>' + esc(b.remark) + '</td>' +
+      '<td><button class="btn-sm" data-edit="' + b.no + '">修改</button> ' +
+          '<button class="btn-sm" data-del="' + b.no + '">删除</button></td>' +
+      '</tr>';
+  }).join('');
+  $('billTable').innerHTML =
+    '<table><thead><tr><th>序号</th><th>类型</th><th>类别</th><th style="text-align:right">金额(￥)</th>' +
+    '<th>日期</th><th>备注</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table>';
+
+  $('billTable').querySelectorAll('[data-edit]').forEach(btn =>
+    btn.onclick = () => startEdit(Number(btn.dataset.edit), bills));
+  $('billTable').querySelectorAll('[data-del]').forEach(btn =>
+    btn.onclick = () => removeBill(Number(btn.dataset.del)));
+}
+
+function startEdit(no, bills) {
+  const b = bills.find(x => x.no === no);
+  if (!b) return;
+  editingNo = no;
+  $('formTitle').textContent = '修改账单（序号 ' + no + '）';
+  $('submitBtn').textContent = '保存修改';
+  $('cancelBtn').style.display = '';
+  $('editHint').textContent = '正在修改序号 ' + no + ' 的记录；类型不可修改。';
+  $('type').value = b.type;
+  $('type').disabled = true;
+  fillCategorySelect(b.type, b.category);
+  $('amount').value = money(b.amount);
+  $('date').value = b.date;
+  $('remark').value = b.remark || '';
+  $('amount').focus();
+}
+
+function cancelEdit() {
+  editingNo = null;
+  $('formTitle').textContent = '添加账单';
+  $('submitBtn').textContent = '添加记录';
+  $('cancelBtn').style.display = 'none';
+  $('editHint').textContent = '';
+  $('type').disabled = false;
+  $('billForm').reset();
+  $('date').value = today();
+  fillCategorySelect($('type').value);
+}
+
+async function submitForm(e) {
+  e.preventDefault();
+  const payload = {
+    category: $('category').value,
+    amount: $('amount').value.trim(),
+    date: $('date').value,
+    remark: $('remark').value.trim()
+  };
+  try {
+    if (editingNo !== null) {
+      payload.no = editingNo;
+      payload.sort = currentSort;
+      const d = await post('/api/bills/update', payload);
+      showMsg(d.message, true);
+      cancelEdit();
+    } else {
+      payload.type = $('type').value;
+      const d = await post('/api/bills', payload);
+      showMsg(d.message, true);
+      $('billForm').reset();
+      $('date').value = today();
+      fillCategorySelect(payload.type);
+    }
+    await loadBills();
+    await loadStats();
+  } catch (err) { showMsg(err.message, false); }
+}
+
+async function removeBill(no) {
+  if (!confirm('确定删除序号 ' + no + ' 的账单吗？')) return;
+  try {
+    const d = await post('/api/bills/delete', { no: no, sort: currentSort });
+    showMsg(d.message, d.ok);
+    if (editingNo !== null) cancelEdit();
+    await loadBills();
+    await loadStats();
+  } catch (err) { showMsg(err.message, false); }
+}
+
+async function loadStats() {
+  try {
+    const d = await api('/api/stats?mode=' + statsMode);
+    renderStats(d);
+  } catch (e) { showMsg(e.message, false); }
+}
+
+function renderStats(d) {
+  if (d.mode === 'month') {
+    if (!d.items.length) { $('statsBox').innerHTML = '<div class="empty">暂无数据</div>'; return; }
+    const rows = d.items.map(it =>
+      '<tr><td>' + esc(it.month) + '</td>' +
+      '<td class="num income">+' + money(it.income) + '</td>' +
+      '<td class="num expense">-' + money(it.expense) + '</td>' +
+      '<td class="num">' + money(it.balance) + '</td></tr>').join('');
+    $('statsBox').innerHTML = '<table><thead><tr><th>月份</th><th style="text-align:right">收入</th>' +
+      '<th style="text-align:right">支出</th><th style="text-align:right">结余</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  } else {
+    const head = '<div class="hint" style="margin-bottom:10px">支出合计：<b>￥' + money(d.total) +
+      '</b> ｜ 花钱最多的类别：<b>' + esc(d.top) + '</b></div>';
+    if (!d.items.length) { $('statsBox').innerHTML = head + '<div class="empty">暂无支出记录</div>'; return; }
+    const rows = d.items.map(it =>
+      '<tr><td>' + esc(it.name) + '</td><td class="num expense">' + money(it.amount) + '</td></tr>').join('');
+    $('statsBox').innerHTML = head +
+      '<table><thead><tr><th>类别</th><th style="text-align:right">支出金额(￥)</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+}
+
+$('type').onchange = () => { if (!editingNo) fillCategorySelect($('type').value); };
+$('sort').onchange = () => { currentSort = $('sort').value; if (editingNo !== null) cancelEdit(); loadBills(); };
+$('refreshBtn').onclick = () => { loadBills(); loadStats(); };
+$('cancelBtn').onclick = cancelEdit;
+$('billForm').onsubmit = submitForm;
+document.querySelectorAll('.tabs button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    statsMode = btn.dataset.mode;
+    loadStats();
+  };
+});
+init();
+</script>
+</body>
+</html>
