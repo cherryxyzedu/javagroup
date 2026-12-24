@@ -177,6 +177,20 @@ public abstract class Bill {
                 id, getType(), category, amount, date, remark);
     }
 
+    /*更新 2026-12-23：新增带「显示序号」的重载。编号不再取 id 字段，而是由调用方按当前排序顺序传入 1..N，
+      这样切换排序方式、增删、重启都不会出现编号前后不一致；id 退化为「内部添加顺序」，只用于排序兜底。
+      原 getDetailLine() 保留，供修改功能回显「内部编号」时使用。*/
+    /**
+     * 按指定序号输出一行明细（编号 = 当前显示顺序，而不是对象内部的 id）。
+     *
+     * @param no 该账单在当前显示列表中的序号，从 1 开始
+     * @return 与表头列宽严格对齐的一行文本
+     */
+    public String getDetailLine(int no) {
+        return String.format("%-4d %-4s %-6s %-10.2f %-12s %s",
+                no, getType(), category, amount, date, remark);
+    }
+
     /**
      * 【功能 8｜数据持久化：写出格式】负责人：师同学
      * 功能：把一条账单序列化为 CSV 格式的一行文本，供 BillFileDao 写入文件。

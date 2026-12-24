@@ -52,9 +52,15 @@ public class Main {
                     addIncome(manager);      // 添加收入
                     break;
                 // 【功能 3】查看全部账单：负责人 徐同学（列表打印实现在 BillManager 中）
-                case 3:
-                    manager.showAllBills();  // 查看全部账单
+                /*更新 2026-12-23：功能 3 增加「排序方式选择」子交互，选完再打印列表*/
+                case 3: {
+                    SortMode mode = chooseSortMode();
+                    if (mode != null) {
+                        manager.setSortMode(mode);
+                        manager.showAllBills();  // 按所选排序方式显示
+                    }
                     break;
+                }
                 // 【功能 4】按类别查询：负责人 金同学
                 case 4:
                     queryByCategory(manager);// 按类别查询
@@ -212,8 +218,9 @@ public class Main {
         if (manager.getBillCount() == 0) {
             return;
         }
-        int id = InputUtil.readInt("请输入要删除的账单编号：", 1, Integer.MAX_VALUE);
-        manager.deleteBillById(id);
+        /*更新 2026-12-23：改为按「列表里的显示序号」删除（原来读的是内部编号）*/
+        int no = InputUtil.readInt("请输入要删除的账单序号（列表编号列）：", 1, Integer.MAX_VALUE);
+        manager.deleteBillByNo(no);
     }
 
     /**
@@ -233,14 +240,15 @@ public class Main {
         if (manager.getBillCount() == 0) {
             return;
         }
-        int id = InputUtil.readInt("请输入要修改的账单编号：", 1, Integer.MAX_VALUE);
-        Bill target = manager.findBillById(id);
+        /*更新 2026-12-23：改为按「显示序号」定位（与删除一致），再用对象的内部编号提交修改*/
+        int no = InputUtil.readInt("请输入要修改的账单序号（列表编号列）：", 1, Integer.MAX_VALUE);
+        Bill target = manager.getBillByNo(no);
         if (target == null) {
-            System.out.println("[失败] 未找到编号为 " + id + " 的账单，请核对后重试。");
+            System.out.println("[失败] 未找到序号为 " + no + " 的账单，请核对后重试。");
             return;
         }
 
-        System.out.println("当前账单：" + target.getDetailLine());
+        System.out.println("当前账单：" + target.getDetailLine(no));
         System.out.println("[提示] 以下各项直接回车 = 保持原值");
 
         String category = readCategoryOrKeep(manager, target.getCategory());
@@ -248,9 +256,32 @@ public class Main {
         LocalDate date = readDateOrKeep(target.getDate());
         String remark = readRemarkOrKeep(target.getRemark());
 
-        if (manager.updateBillById(id, category, amount, date, remark)) {
+        /*更新 2026-12-23：updateBillById 仍按内部编号提交，这里传 target.getId()，业务层零改动；
+          修改成功的回显由本层用「显示序号」打印，避免出现两套编号*/
+        if (manager.updateBillById(target.getId(), category, amount, date, remark)) {
+            System.out.println("修改后（序号 " + no + "）：" + target.getDetailLine(no));
             System.out.println("[提示] 修改已写入内存账本，选择 8 或退出系统时会自动保存到文件。");
         }
+    }
+
+    /*更新 2026-12-23：新增功能 3 的「排序方式选择」子菜单。返回 null 表示用户选 0 返回、不打印列表*/
+    /**
+     * 功能 3：选择排序方式。
+     * 用 SortMode.values() 自动生成菜单项，以后枚举里加一种排序，这里不用改代码。
+     *
+     * @return 选中的排序方式；用户输入 0 时返回 null
+     */
+    private static SortMode chooseSortMode() {
+        System.out.println("\n--------------- 选择排序方式 ---------------");
+        SortMode[] all = SortMode.values();
+        for (int i = 0; i < all.length; i++) {
+            System.out.println("  " + (i + 1) + ". " + all[i].getLabel());
+        }
+        System.out.println("  0. 返回（不显示列表）");
+        System.out.println("-------------------------------------------");
+        int choice = InputUtil.readInt("请输入序号：", 0, all.length);
+        // 枚举下标从 0 开始，菜单序号从 1 开始，所以要 -1
+        return choice == 0 ? null : all[choice - 1];
     }
 
     /**

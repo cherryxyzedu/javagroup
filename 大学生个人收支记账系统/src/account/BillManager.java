@@ -59,6 +59,48 @@ public class BillManager {
     /** 文件读写工具 */
     private BillFileDao dao = new BillFileDao();
 
+    /*更新 2026-12-23：新增「当前排序方式」状态。默认日期新→旧，所以刚添加的账单天然显示在最上面；
+      重启后回到默认值 = 按时间排序。记在对象里，功能 3 展示、功能 5 删除、功能 6 修改看到的顺序完全一致。*/
+    /** 当前列表排序方式（功能 3 的显示规则） */
+    private SortMode sortMode = SortMode.DATE_DESC;
+
+    /*更新 2026-12-23：新增 排序方式读写 + 显示副本 + 按显示序号取账单 三个方法*/
+    public void setSortMode(SortMode mode) {
+        if (mode != null) {
+            this.sortMode = mode;
+        }
+    }
+
+    public SortMode getSortMode() {
+        return sortMode;
+    }
+
+    /**
+     * 生成按当前排序方式排好的「显示副本」。
+     * 注意：排序只作用于副本，bills 本身仍是添加顺序 —— 这样功能 8 写文件的顺序保持稳定，
+     * 功能 6/7 的统计也不受影响（它们有自己的排序规则）。
+     */
+    public List<Bill> sortedView() {
+        List<Bill> view = new ArrayList<>(bills);
+        view.sort(sortMode.comparator());
+        return view;
+    }
+
+    /**
+     * 按「当前显示的序号」取出账单对象（序号从 1 开始）。
+     * 删除、修改都用它把用户看到的序号翻译成真实对象，避免「看到的 3 号」和「改掉的 3 号」不是同一条。
+     *
+     * @param no 显示序号，1..size
+     * @return 命中的账单对象；越界返回 null
+     */
+    public Bill getBillByNo(int no) {
+        List<Bill> view = sortedView();
+        if (no < 1 || no > view.size()) {
+            return null;
+        }
+        return view.get(no - 1);
+    }
+
     /**
      * 【功能 8｜数据持久化：启动自动加载】负责人：师同学
      * 功能：程序启动时由 Main 调用，把历史账单从文件读入内存账本。
@@ -100,15 +142,19 @@ public class BillManager {
      * 主要变量/参数：无参数；bill 循环变量，代表当前遍历到的账单；bills.size() 用于标题中的总条数。
      */
     /** 功能 3：查询全部账单，以表格形式输出 */
+    /*更新 2026-12-23：改为遍历「按当前排序方式排好的副本」，编号由循环下标 i+1 生成（= 显示行号）*/
     public void showAllBills() {
-        System.out.println("\n===================== 全部账单（共 " + bills.size() + " 条）=====================");
-        if (bills.isEmpty()) {
+        List<Bill> view = sortedView();     // 排序只看副本，不动 bills
+        System.out.println("\n===================== 全部账单（共 " + view.size()
+                + " 条｜排序：" + sortMode.getLabel() + "）=====================");
+        if (view.isEmpty()) {
             System.out.println("（空）还没有任何账单，快去添加一条吧！");
             return;
         }
         printTableHeader();
-        for (Bill bill : bills) {          // 多态调用 getDetailLine()
-            System.out.println(bill.getDetailLine());
+        for (int i = 0; i < view.size(); i++) {
+            // getDetailLine(i + 1)：传入显示序号，多态带出收入/支出类型
+            System.out.println(view.get(i).getDetailLine(i + 1));
         }
         System.out.println("==========================================================");
     }
@@ -153,7 +199,8 @@ public class BillManager {
     public void findByCategory(String category) {
         List<Bill> result = new ArrayList<>();
         // 增强 for 循环遍历集合，筛选类别匹配的账单（忽略大小写没必要，中文按 equals）
-        for (Bill bill : bills) {
+        /*更新 2026-12-23：改为遍历排序副本，使类别查询的明细顺序与「查看全部」一致*/
+        for (Bill bill : sortedView()) {
             if (bill.getCategory().equals(category)) {
                 result.add(bill);
             }
@@ -170,8 +217,10 @@ public class BillManager {
         // ★【本次修改 C】新增：收入 / 支出分别累计
         double incomeSum = 0;
         double expenseSum = 0;
-        for (Bill bill : result) {
-            System.out.println(bill.getDetailLine());
+        /*更新 2026-12-23：改用下标循环，明细编号 = 本结果列表中的序号（1..N），与表头口径统一*/
+        for (int i = 0; i < result.size(); i++) {
+            Bill bill = result.get(i);
+            System.out.println(bill.getDetailLine(i + 1));
             sum += bill.getAmount();
             // getType() 多态调用：收入账单返回"收入"，支出账单返回"支出"
             if ("收入".equals(bill.getType())) {
@@ -212,6 +261,27 @@ public class BillManager {
         }
         System.out.println("[失败] 未找到编号为 " + id + " 的账单，请核对后重试。");
         return false;
+    }
+
+    /*更新 2026-12-23：新增「按显示序号删除」。菜单现在显示的是序号（随排序方式变化），
+      所以删除必须按序号定位，否则用户按屏幕上看到的 3 号删除，删掉的可能是另一条。
+      原 deleteBillById(内部编号) 保留：测内部编号 / 答辩演示「身份 id」时可用。*/
+    /**
+     * 功能 5：按「当前显示的序号」删除账单。
+     *
+     * @param no 显示序号（1 开始，对应列表里的编号列）
+     * @return 删除成功返回 true；序号越界返回 false
+     */
+    public boolean deleteBillByNo(int no) {
+        Bill target = getBillByNo(no);
+        if (target == null) {
+            System.out.println("[失败] 未找到序号为 " + no + " 的账单，请核对后重试。");
+            return false;
+        }
+        bills.remove(target);       // 没重写 equals，这里是按引用删除，安全
+        System.out.println("[成功] 已删除序号为 " + no + " 的账单（" + target.getCategory()
+                + " ￥" + target.getAmount() + "）。");
+        return true;
     }
 
     /**
@@ -264,8 +334,9 @@ public class BillManager {
         bill.setDate(newDate);
         bill.setRemark(remark);
 
-        System.out.println("[成功] 已修改编号为 " + id + " 的账单，最新信息：");
-        System.out.println(bill.getDetailLine());   // 多态：自动带出正确的收入/支出类型
+        /*更新 2026-12-23：成功提示不再打印「内部编号」。菜单里用的是显示序号，
+          两套编号同时出现会让用户困惑，回显交给 Main 用序号打印*/
+        System.out.println("[成功] 已修改账单。");
         return true;
     }
 
