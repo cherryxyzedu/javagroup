@@ -18,6 +18,10 @@
  *     （功能9 输入异常捕获在本类中被"使用"：所有键盘输入都走 InputUtil）
  * --------------------------------------------------------------------------
  * 分组分工：功能 1-3 徐同学 ｜ 功能 4-6 金同学 ｜ 功能 7-9 师同学
+ *
+ * 本文件知识点：①封装 ③多态 ⑤接口（showStatistics 面向接口） ⑥集合框架
+ *              （ArrayList / LinkedHashSet / List.sort / indexOf / set / remove）
+ *              ⑨枚举+Comparator（SortMode） ⑦异常处理 ⑧IO流（经 BillFileDao 读写）
  * ==========================================================================
  */
 package account;
@@ -58,7 +62,9 @@ public class BillManager {
      * @param bill 待添加的账单（父类引用，可接收 IncomeBill / ExpenseBill）
      */
     public void addBill(Bill bill) {
+        // 【知识点③多态】参数是父类引用 Bill，实际传入的是 ExpenseBill / IncomeBill 子类对象
         bills.add(bill);
+        // 【知识点③多态】getType() 在运行时动态绑定到子类的实现
         System.out.println("[成功] 已添加" + bill.getType() + "记录："
                 + bill.getCategory() + " ￥" + String.format("%.2f", bill.getAmount()));
     }
@@ -82,6 +88,7 @@ public class BillManager {
 
     /* -------------------- 功能3：查看全部账单 -------------------- */
 
+    // 【知识点①封装｜⑥集合框架】private 修饰：外部不能直接操作列表；ArrayList<Bill> 是泛型"多态容器"
     /** 【功能3】全部账单（内存中的"数据库"，混合存放收入/支出对象） */
     private List<Bill> bills = new ArrayList<>();
 
@@ -109,7 +116,9 @@ public class BillManager {
      * 功能7 的统计口径也不受显示排序影响。
      */
     public List<Bill> sortedView() {
+        // 【知识点⑥集合框架】new ArrayList<>(bills)：集合拷贝构造，排序只影响副本
         List<Bill> view = new ArrayList<>(bills);
+        // 【知识点⑥集合框架｜⑨枚举+Comparator】List.sort 接收 SortMode 返回的比较器
         view.sort(sortMode.comparator());
         return view;
     }
@@ -143,7 +152,7 @@ public class BillManager {
         }
         printTableHeader();
         for (int i = 0; i < view.size(); i++) {
-            // 传入显示编号 i+1，getDetailLine 内部再通过 getType() 多态带出收入/支出
+            // 【知识点⑥集合框架】List.get(i) 按下标取元素；【知识点③多态】getDetailLine 内部再通过 getType() 多态带出收入/支出
             System.out.println(view.get(i).getDetailLine(i + 1));
         }
         System.out.println("------------------------------------------------------");
@@ -173,13 +182,15 @@ public class BillManager {
      * @return 形如 {餐饮, 购物, 学习, 交通, 娱乐, 其他, 生活费, 兼职, 奖学金, 红包}
      */
     public String[] getAllCategories() {
-        Set<String> all = new LinkedHashSet<>();     // LinkedHashSet：去重 + 保持插入顺序
-        for (String c : EXPENSE_CATEGORIES) {
+        // 【知识点⑥集合框架】LinkedHashSet：去重 + 保持插入顺序（Set 集合不允许重复元素）
+        Set<String> all = new LinkedHashSet<>();
+        for (String c : EXPENSE_CATEGORIES) {       // 增强 for 遍历数组
             all.add(c);
         }
         for (String c : INCOME_CATEGORIES) {
             all.add(c);
         }
+        // 【知识点⑥集合框架】集合 → 数组：toArray(new String[0])
         return all.toArray(new String[0]);
     }
 
@@ -213,7 +224,7 @@ public class BillManager {
             Bill bill = result.get(i);
             System.out.println(bill.getDetailLine(i + 1));    // 编号为本结果内的 1..N
             sum += bill.getAmount();
-            // getType() 多态调用：收入累加 incomeSum，支出累加 expenseSum
+            // 【知识点③多态】getType() 多态调用：收入累加 incomeSum，支出累加 expenseSum
             if ("收入".equals(bill.getType())) {
                 incomeSum += bill.getAmount();
             } else {
@@ -250,6 +261,7 @@ public class BillManager {
             System.out.println("[失败] 未找到编号为 " + no + " 的账单，请核对后重试。");
             return false;
         }
+        // 【知识点⑥集合框架】Collection.remove(Object)：按对象引用从 ArrayList 中删除
         bills.remove(target);
         System.out.println("[成功] 已删除编号为 " + no + " 的账单（" + target.getType() + " "
                 + target.getCategory() + " ￥" + String.format("%.2f", target.getAmount()) + "）。");
@@ -274,42 +286,47 @@ public class BillManager {
      * @param amount   新金额（必须 > 0）
      * @param date     新日期
      * @param remark   新备注
-     * @return true = 修改成功；false = 编号不存在或金额非法
+     * @return 修改后的账单对象（类型没变返回原对象，换了类型返回新子类对象）；编号不存在或金额非法返回 null
      */
-    public boolean updateBillByNo(int no, String type, String category, double amount,
-                                  LocalDate date, String remark) {
+    public Bill updateBillByNo(int no, String type, String category, double amount,
+                               LocalDate date, String remark) {
         Bill old = getBillByNo(no);
         if (old == null) {
             System.out.println("[失败] 未找到编号为 " + no + " 的账单，请核对后重试。");
-            return false;
+            return null;
         }
-        if (amount <= 0) {
-            System.out.println("[失败] 金额必须大于 0。");
-            return false;
+        // 【Bug修复｜知识点⑦异常处理】一并拦截 NaN / Infinity（原写法 amount <= 0 对 NaN 为 false）
+        if (!Double.isFinite(amount) || amount <= 0) {
+            System.out.println("[失败] 金额必须是大于 0 的有效数字。");
+            return null;
         }
 
         if (type.equals(old.getType())) {
+            // 【知识点③多态】old 是父类引用，getType() 动态绑定到子类；
             // 类型没变：就地修改，仍是集合中的同一个对象
             try {
-                old.setAmount(amount);        // 复用父类的业务校验
+                old.setAmount(amount);        // 【知识点⑦异常处理】复用父类的业务校验，可能抛 InvalidAmountException
             } catch (InvalidAmountException e) {
                 System.out.println("[失败] " + e.getMessage());
-                return false;
+                return null;
             }
             old.setCategory(category);
             old.setDate(date);
             old.setRemark(remark);
             System.out.println("[成功] 已修改编号为 " + no + " 的账单。");
-            return true;
+            // 【Bug修复】返回修改后的对象，调用方不必再用旧编号去重新查（改日期会让排序位置变化，旧编号会指错）
+            return old;
         }
 
         // 类型变了：用同一个编号新建另一个子类对象，再替换集合中的旧对象
+        // 【知识点③多态｜④抽象类】Bill 父类引用指向另一个子类实例；【知识点②继承】protected 构造保持编号
         Bill fresh = "收入".equals(type)
                 ? new IncomeBill(old.getId(), category, amount, date, remark)
                 : new ExpenseBill(old.getId(), category, amount, date, remark);
+        // 【知识点⑥集合框架】List.indexOf 找旧对象下标 + List.set 原位替换
         bills.set(bills.indexOf(old), fresh);
         System.out.println("[成功] 已修改编号为 " + no + " 的账单，类型已改为【" + type + "】。");
-        return true;
+        return fresh;
     }
 
     /* ======================================================================
@@ -326,6 +343,7 @@ public class BillManager {
      * @param statistics 统计策略对象（CategoryStatistics 或 MonthlyStatistics）
      */
     public void showStatistics(Statistics statistics) {
+        // 【知识点⑤接口｜③多态】形参是接口引用，运行时指向 CategoryStatistics / MonthlyStatistics 实现类对象
         statistics.showReport(bills);
     }
 
@@ -337,6 +355,7 @@ public class BillManager {
      * 文件不存在时 DAO 返回空列表，程序以空白账本启动（不报错）。
      */
     public void init() {
+        // 【知识点⑧IO流】通过 DAO 读取 bill.txt（具体流操作封装在 BillFileDao）
         bills = dao.loadFromFile();
         System.out.println("[功能8] 已从 " + BillFileDao.FILE_PATH + " 加载 " + bills.size() + " 条历史账单。");
     }
@@ -348,6 +367,7 @@ public class BillManager {
      * @return true = 保存成功
      */
     public boolean saveBills() {
+        // 【知识点⑧IO流】通过 DAO 原子写回 bill.txt
         return dao.saveToFile(bills);
     }
 }

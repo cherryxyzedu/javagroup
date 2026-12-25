@@ -7,6 +7,8 @@
  *                        由 Main 的 case 7 经 BillManager.showStatistics 调用  师同学
  * --------------------------------------------------------------------------
  * 分组分工：功能 1-3 徐同学 ｜ 功能 4-6 金同学 ｜ 功能 7-9 师同学
+ *
+ * 本文件知识点：⑤接口实现 ③多态 ⑥集合框架（LinkedHashMap / Map.merge / Lambda 排序 / 增强 for）
  * ==========================================================================
  */
 package account;
@@ -17,14 +19,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 按类别统计（Statistics 实现类一：HashMap 的应用）
+ * 按类别统计（Statistics 实现类一：LinkedHashMap 的应用）
  *
  * 实现思路：
  * 1. 一趟遍历同时累计"总收入""总支出"，结余 = 总收入 - 总支出；
- * 2. 用 HashMap 建立「类别 -> 该类别支出总额」，只统计支出账单；
+ * 2. 用 LinkedHashMap 建立「类别 -> 该类别支出总额」，只统计支出账单（保持类别首次出现顺序）；
  * 3. 按金额降序输出各分类花费，并算出各自占总支出的比例；
  * 4. 最后给出"花钱最多的类别"，贴近大学生记账的真实需求。
  */
+// 【知识点⑤接口】implements：实现 Statistics 接口，必须提供 getName() 与 showReport()
 public class CategoryStatistics implements Statistics {
 
     /** 【功能7】报表名称 */
@@ -52,17 +55,19 @@ public class CategoryStatistics implements Statistics {
         double totalExpense = 0;     // 总支出
         int incomeCount = 0;         // 收入笔数
         int expenseCount = 0;        // 支出笔数
+        // 【知识点⑥集合框架】LinkedHashMap + 泛型 <String, Double>；LinkedHashMap 保留插入顺序
         Map<String, Double> categoryMap = new LinkedHashMap<>();   // 类别 -> 支出合计
 
-        for (Bill bill : bills) {
-            // getType() 是多态调用：收入账单返回"收入"，支出账单返回"支出"
+        for (Bill bill : bills) {              // 【知识点⑥集合框架】增强 for 遍历集合
+            // 【知识点③多态】bill 是父类引用，getType() 运行时调用子类实现（收入账单/支出账单）
             if ("收入".equals(bill.getType())) {
                 totalIncome += bill.getAmount();
                 incomeCount++;
             } else {
                 totalExpense += bill.getAmount();
                 expenseCount++;
-                // merge：类别第一次出现时以 0 为底，之后不断累加
+                // 【知识点⑥集合框架】Map.merge + 方法引用 Double::sum（Lambda 简化写法）：
+                // 类别第一次出现时以 0 为底，之后不断累加
                 categoryMap.merge(bill.getCategory(), bill.getAmount(), Double::sum);
             }
         }
@@ -80,7 +85,7 @@ public class CategoryStatistics implements Statistics {
             return;
         }
 
-        // 按金额从大到小排序，一眼看出钱花在哪儿
+        // 【知识点⑥集合框架】按金额从大到小排序（Lambda 表达式作为 Comparator），一眼看出钱花在哪儿
         List<Map.Entry<String, Double>> list = new ArrayList<>(categoryMap.entrySet());
         list.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
 

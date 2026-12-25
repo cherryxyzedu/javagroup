@@ -7,6 +7,8 @@
  *                        由 Main 的 case 7 经 BillManager.showStatistics 调用  师同学
  * --------------------------------------------------------------------------
  * 分组分工：功能 1-3 徐同学 ｜ 功能 4-6 金同学 ｜ 功能 7-9 师同学
+ *
+ * 本文件知识点：⑤接口实现 ③多态 ⑥集合框架（HashMap / computeIfAbsent / Stream / Comparator）
  * ==========================================================================
  */
 package account;
@@ -24,6 +26,7 @@ import java.util.Map;
  * 3. 按月份先后顺序输出收入、支出、结余（结余 = 收入 - 支出）；
  * 4. 结余为负的月份给出"本月超支"提示，贴近大学生"月光"场景。
  */
+// 【知识点⑤接口】implements：第二个统计实现类，调用方无需修改 —— 面向接口编程的好处
 public class MonthlyStatistics implements Statistics {
 
     /** 【功能7】报表名称 */
@@ -47,14 +50,15 @@ public class MonthlyStatistics implements Statistics {
             return;
         }
 
-        // key = "2026-12"，value = 长度 2 的数组 [收入, 支出]
+        // 【知识点⑥集合框架】HashMap + 泛型 + 数组：key = "2026-12"，value = 长度 2 的数组 [收入, 支出]
         Map<String, double[]> monthMap = new HashMap<>();
 
         for (Bill bill : bills) {
-            // yyyy-MM-dd -> yyyy-MM
+            // 【知识点⑥集合框架】LocalDate 的链式调用 + substring：yyyy-MM-dd -> yyyy-MM
             String month = bill.getDate().withDayOfMonth(1).toString().substring(0, 7);
-            // computeIfAbsent：该月份第一次出现时才创建 [0.0, 0.0]
+            // 【知识点⑥集合框架】computeIfAbsent + Lambda：该月份第一次出现时才创建 [0.0, 0.0]
             double[] sum = monthMap.computeIfAbsent(month, k -> new double[2]);
+            // 【知识点③多态】父类引用 bill 调用 getType()，运行时区分收入/支出子类
             if ("收入".equals(bill.getType())) {
                 sum[0] += bill.getAmount();
             } else {
@@ -65,7 +69,8 @@ public class MonthlyStatistics implements Statistics {
         System.out.printf("%-10s %-12s %-12s %-12s%n", "月份", "收入(￥)", "支出(￥)", "结余(￥)");
         System.out.println("-------------------------------------------------");
 
-        // 按月份字符串升序输出，即时间顺序
+        // 【知识点⑥集合框架】entrySet().stream() 流式处理 + sorted(Comparator) + Lambda forEach
+        // 【知识点⑨枚举+Comparator】Map.Entry.comparingByKey() 按月份字符串升序（即时间顺序）
         monthMap.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(e -> {

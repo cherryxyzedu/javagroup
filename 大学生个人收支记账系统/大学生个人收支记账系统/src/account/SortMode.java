@@ -9,6 +9,8 @@
  *   · 网页版（附加演示）—— /api/bills?sort=XXX 复用同一套枚举与比较器
  * --------------------------------------------------------------------------
  * 分组分工：功能 1-3 徐同学 ｜ 功能 4-6 金同学 ｜ 功能 7-9 师同学
+ *
+ * 本文件知识点：⑨枚举 + Comparator 比较器（策略模式） ⑥集合框架（List.sort 配合比较器）
  * ==========================================================================
  */
 package account;
@@ -25,6 +27,7 @@ import java.util.Comparator;
  * 3. 每个比较器都用 thenComparingInt(Bill::getId) 兜底，金额/日期相同时顺序固定，
  *    避免两次刷新顺序不一致（否则 reversed() 会翻转相等元素的相对顺序）。
  */
+// 【知识点⑨枚举+Comparator】enum 定义有限个排序常量，每个常量自带中文标签与比较器行为
 public enum SortMode {
 
     /** 【功能3】日期降序（新→旧）—— 命令行版默认排序 */
@@ -75,6 +78,8 @@ public enum SortMode {
      * 用 switch 而不是每个常量写类体，是为了让读者一眼看清"哪种方式对应哪种比较"。
      */
     public Comparator<Bill> comparator() {
+        // 【知识点⑨枚举+Comparator】枚举 switch 返回不同比较器 —— 把"排序策略"封装成对象
+        // 【知识点⑥集合框架】Comparator.comparing + 方法引用 Bill::getDate / Bill::getAmount
         switch (this) {
             case DATE_ASC:
                 return Comparator.comparing(Bill::getDate).thenComparingInt(Bill::getId);

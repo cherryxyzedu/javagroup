@@ -11,6 +11,9 @@
  *   · 功能9 输入异常捕获 —— setAmount() 对"金额 <= 0"抛自定义异常  （师同学规则）
  * --------------------------------------------------------------------------
  * 分组分工：功能 1-3 徐同学 ｜ 功能 4-6 金同学 ｜ 功能 7-9 师同学
+ *
+ * 本文件知识点：①封装 ②继承 ③多态 ④抽象类 ⑦异常处理 ⑧IO流（文件行格式）
+ *   注释约定：代码行前的【知识点X·名称】标签与 README「核心知识点」表一一对应
  * ==========================================================================
  */
 package account;
@@ -27,12 +30,14 @@ import java.time.LocalDate;
  *    各自不同的行为（getType）留给子类实现，体现"模板"思想。
  * 3. 编号：静态计数器自增，保证每条账单编号唯一。
  */
+// 【知识点④抽象类】abstract 父类不能直接 new，只能被收入/支出子类继承后实例化
 public abstract class Bill {
 
     /* ======================================================================
      * 区块① ｜ 负责人：徐同学 ｜ 功能 2：添加账单记录 —— 实体模型与自动编号
      * ====================================================================== */
 
+    // 【知识点①封装】五个属性全部 private，外界只能通过 getter/setter 访问，不能随意篡改
     /** 【功能2】静态计数器：记录下一个可用编号，被所有账单对象共享 */
     private static int nextId = 1;
 
@@ -56,7 +61,8 @@ public abstract class Bill {
      * 子类通过 super(...) 调用，一次完成公共属性初始化并自动分配编号。
      */
     public Bill(String category, double amount, LocalDate date, String remark) {
-        this.id = nextId++;
+        // 【知识点②继承】子类构造方法里的 super(...) 即调用本构造，公共属性只写一份
+        this.id = nextId++;          // 【知识点①封装】编号只读：自动生成、不提供 setter
         this.category = category;
         this.amount = amount;
         this.date = date;
@@ -84,6 +90,7 @@ public abstract class Bill {
      * 抽象方法：由子类返回"收入"或"支出"。列表显示、统计判别、文件写入都调用它，
      * 运行时自动绑定到子类版本 —— 这是全项目多态逻辑的基础。
      */
+    // 【知识点③多态｜④抽象类】只声明不实现，运行时动态绑定到子类的 getType()
     public abstract String getType();
 
     /* ======================================================================
@@ -97,8 +104,9 @@ public abstract class Bill {
      * 建档后同步 nextId，保证之后新增的账单不会与已有编号重复。
      */
     protected Bill(int id, String category, double amount, LocalDate date, String remark) {
+        // 【知识点①封装】protected：只允许本类与子类（IncomeBill / ExpenseBill）调用
         this.id = id;
-        if (id >= nextId) {
+        if (id >= nextId) {          // 【知识点①封装】同步静态计数器，保证后续新增不重号
             nextId = id + 1;
         }
         this.category = category;
@@ -151,6 +159,7 @@ public abstract class Bill {
      * @return 与表头列宽严格对齐的一行文本
      */
     public String getDetailLine(int no) {
+        // 【知识点③多态】getType() 运行时绑定到子类实现，同一行代码对收入/支出打印出不同"类型"
         return String.format("%-4d %-4s %-6s %-10.2f %-12s %s",
                 no, getType(), category, amount, date, remark);
     }
@@ -165,7 +174,15 @@ public abstract class Bill {
      * getType() 多态地写入"收入/支出"，读取时据此决定 new 哪个子类。
      */
     public String toFileLine() {
-        return getType() + "," + category + "," + amount + "," + date + "," + remark;
+        // 【知识点③多态】getType() 由子类实现，写入文件时自动带上"收入"/"支出"
+        // 【知识点⑧IO流】行格式：类型,类别,金额,日期,备注（UTF-8 文本文件）
+        // 【Bug修复】类别中的英文逗号替换为中文逗号、换行符压成空格，防止一行的列结构被破坏；
+        //            备注是最后一列，读取端用 split(",", 5) 可原样保留备注里的英文逗号
+        String safeCategory = category == null ? ""
+                : category.replace(",", "，").replaceAll("[\\r\\n]+", " ").trim();
+        String safeRemark = remark == null ? ""
+                : remark.replaceAll("[\\r\\n]+", " ").trim();
+        return getType() + "," + safeCategory + "," + amount + "," + date + "," + safeRemark;
     }
 
     /**
@@ -182,6 +199,10 @@ public abstract class Bill {
      * 强制调用方 catch 并给出中文提示，从源头上避免出现负数账单。
      */
     public void setAmount(double amount) throws InvalidAmountException {
+        // 【知识点⑦异常处理】主动 throw 自定义受检异常，调用方必须 try-catch 或继续向上声明
+        if (!Double.isFinite(amount)) {      // 【Bug修复】拦截 NaN / Infinity 等特殊浮点值
+            throw new InvalidAmountException("金额必须是有效数字，收到：" + amount);
+        }
         if (amount <= 0) {
             throw new InvalidAmountException("金额必须大于 0，收到：" + amount);
         }
